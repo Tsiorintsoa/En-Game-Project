@@ -1,0 +1,597 @@
+voici mon projet :
+
+Je veux une mini-application web simple et soignée : la page d’accueil affiche un message de bienvenue dans un petit cadre décoré et un gros bouton « Commencer à jouer » qui mène à la page du jeu. Le titre principal du jeu doit rester visible en dehors du cadre d’accueil. Sur la page du jeu, l’écran est partagé en deux zones centrées verticalement et horizontalement : à gauche une grande zone contenant les cases numérotées de 1 à 14, bien alignées en colonnes pour occuper l’espace sans laisser de vide ; à droite une zone plus petite qui contient le bouton « Tourner » et l’interface de génération du nombre aléatoire. Un bouton « Quitter » ramène immédiatement à l’accueil.
+
+Au début d’une partie, le score est à 0. Chaque case reçoit, au lancement, une valeur aléatoire entre 1 et 9 (ces valeurs restent cachées pour préserver le suspense). Quand le joueur clique sur « Tourner », une animation fait défiler des chiffres jusqu’à choisir un numéro : la case correspondant au numéro tiré change de couleur et devient cliquable, mais les points ne sont pas révélés tout de suite. Quand le joueur clique sur la case, une carte s’ouvre et affiche le score avant, la valeur de la case (ex. 2, 5 ou 9), si ces points sont ajoutés ou retirés (choix aléatoire) et le score final après modification. Un bouton « Done » ferme la carte et la case peut garder une couleur indiquant qu’elle a déjà été utilisée.
+
+Le score actuel est toujours visible en haut de la page, avec des repères : Victoire : 100 points et Game Over : -20 points. Si le score atteint ≥100, une carte « Victoire » apparaît ; si le score atteint ≤-20, une carte « Game Over » apparaît. Dans les deux cas, un bouton « OK » renvoie à l’accueil et réinitialise la partie. Toutes les cartes et cadres doivent garantir une bonne lisibilité : texte clair sur fond sombre et texte sombre sur fond clair, avec un petit padding, des coins arrondis et des marges afin d’avoir une apparence propre.
+
+Côté déploiement et workflow, je veux deux fichiers docker-compose : docker-compose.yml pour le dev et docker-compose.prod.yml pour la prod. Le projet comprendra seulement deux pages (Home et Game) ; générez aussi l’aperçu visuel (images) de ces deux pages et montrez l’affichage des cartes. Le but pédagogique est de réaliser l’exercice DevOps : créer un frontend (Vite + React), un backend (FastAPI) avec PostgreSQL, exécuter frontend et backend dans des conteneurs nommés frontend et backend, orchestrer les conteneurs, pousser tout sur Git, tester via CI/CD et automatiser les tâches avec un pipeline. Je veux apprendre pas à pas (petits morceaux) les bonnes pratiques DevOps et les technologies recommandées — vous guidez comme si je suis le DevOps — et vous ne m’envoyez la suite que quand je donne le signal de continuer.
+les codes actuels (à modifier si necessaire):
+
+En-Game/
+    frontend/
+      src/
+          pages/
+          Home.jsx
+          Game.jsx
+      components/
+          NumberGrid.jsx
+          ScoreCard.jsx
+          ResultCard.jsx
+      App.jsx
+      Dockerfile
+
+    backend/
+      Dockerfile
+      requirements.txt
+    db/
+    docker-compose.yml (pour le dev hot reload afin d'unifier l'environnement des dev)
+    docker-compose.prod.yml
+
+//////////////////////////////////////////////////
+Home.jsx
+import { useNavigate } from "react-router-dom";
+
+export default function Home() {
+  const navigate = useNavigate();
+
+  return (
+    <div style={styles.container}>
+      <h1>En-Game</h1>
+
+      <button style={styles.btn} onClick={() => navigate("/game")}>
+        Commencer à jouer
+      </button>
+    </div>
+  );
+}
+
+const styles = {
+  container: {
+    minHeight: "100vh",
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: "20px",
+  },
+  btn: {
+    padding: "14px 30px",
+    background: "#2563eb",
+    border: "none",
+    borderRadius: "8px",
+    color: "white",
+    fontSize: "18px",
+    cursor: "pointer",
+  },
+};
+
+
+//////////////////////////////////////////////////
+Game.jsx
+import { useEffect, useState } from "react";
+import NumberGrid from "../components/NumberGrid";
+import ScoreCard from "../components/ScoreCard";
+
+export default function Game() {
+  const [cases, setCases] = useState([]);
+  const [selectedCase, setSelectedCase] = useState(null);
+  const [score, setScore] = useState(0);
+  const [scoreCard, setScoreCard] = useState(null); // { previousScore, change, newScore }
+
+  // Génération initiale des cases
+  useEffect(() => {
+    const generated = [];
+    for (let i = 1; i <= 14; i++) {
+      const randomPoints = Math.floor(Math.random() * 9) + 1; // 1 à 9 pts
+      generated.push({ number: i, points: randomPoints });
+    }
+    setCases(generated);
+  }, []);
+
+  const handleTurn = () => {
+    // Générer chiffre aléatoire 1-14
+    const randNumber = Math.floor(Math.random() * 14) + 1;
+    const randCase = cases.find((c) => c.number === randNumber);
+    if (!randCase) return;
+
+    // Décider ajout ou retrait
+    const isAdd = Math.random() > 0.5; // 50% chance
+    const change = isAdd ? randCase.points : -randCase.points;
+
+    // Mettre à jour le score
+    const newScore = score + change;
+    setScore(newScore);
+    setSelectedCase(randNumber);
+
+    // Afficher la card
+    setScoreCard({
+      previousScore: score,
+      change,
+      newScore,
+    });
+  };
+
+  const handleDone = () => {
+    setScoreCard(null);
+    setSelectedCase(null);
+  };
+
+  const isVictory = score >= 100;
+  const isGameOver = score <= -20;
+
+  return (
+    <div style={styles.container}>
+      <header style={styles.header}>
+        <span>Game Over: -20 pts</span>
+        <span>Score: {score}</span>
+        <span>Victory: 100 pts</span>
+      </header>
+
+      <main style={styles.main}>
+        <aside>
+          <NumberGrid cases={cases} selected={selectedCase} />
+        </aside>
+
+        <section style={styles.randomArea}>
+          <h1>TOURNER</h1>
+          <button style={styles.turnBtn} onClick={handleTurn} disabled={isVictory || isGameOver}>
+            TOURNER
+          </button>
+        </section>
+      </main>
+
+      {scoreCard && (
+        <ScoreCard
+          previousScore={scoreCard.previousScore}
+          change={scoreCard.change}
+          newScore={scoreCard.newScore}
+          onDone={handleDone}
+        />
+      )}
+
+      {(isVictory || isGameOver) && (
+        <div style={styles.overlay}>
+          <div style={styles.card}>
+            <h2>{isVictory ? "Victoire !" : "Game Over"}</h2>
+            <button style={styles.btn} onClick={() => window.location.reload()}>
+              OK
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const styles = {
+  container: { padding: "20px" },
+  header: {
+    display: "flex",
+    justifyContent: "space-between",
+    fontSize: "18px",
+    marginBottom: "20px",
+  },
+  main: {
+    display: "flex",
+    gap: "40px",
+  },
+  randomArea: {
+    flexGrow: 1,
+    textAlign: "center",
+  },
+  turnBtn: {
+    marginTop: "20px",
+    padding: "12px 24px",
+    background: "#2563eb",
+    border: "none",
+    borderRadius: "8px",
+    color: "white",
+    cursor: "pointer",
+  },
+  overlay: {
+    position: "fixed",
+    top: 0,
+    left: 0,
+    width: "100%",
+    height: "100%",
+    background: "rgba(0,0,0,0.5)",
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  card: {
+    background: "white",
+    padding: "20px",
+    borderRadius: "10px",
+    textAlign: "center",
+    minWidth: "300px",
+  },
+  btn: {
+    marginTop: "15px",
+    padding: "10px 20px",
+    border: "none",
+    borderRadius: "5px",
+    background: "#2563eb",
+    color: "white",
+    cursor: "pointer",
+  },
+};
+
+
+//////////////////////////////////////////////////
+NumberGrid.jsx
+export default function NumberGrid({ cases, selected }) {
+  return (
+    <div style={styles.grid}>
+      {cases.map((c) => (
+        <div
+          key={c.number}
+          style={{
+            ...styles.cell,
+            background: selected === c.number ? "#2563eb" : "#e5e7eb",
+            color: selected === c.number ? "white" : "black",
+          }}
+        >
+          <strong>Case {c.number}</strong>
+          <br />
+          <span>{c.points} pts</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const styles = {
+  grid: {
+    width: "260px",
+    display: "grid",
+    gridTemplateColumns: "repeat(2, 1fr)",
+    gap: "10px",
+  },
+  cell: {
+    padding: "15px",
+    borderRadius: "8px",
+    textAlign: "center",
+    border: "1px solid #d1d5db",
+  },
+};
+
+//////////////////////////////////////////////////
+ResultCard.jsx:
+import { useNavigate } from "react-router-dom";
+
+export default function ResultCard({ type, onClose }) {
+  const navigate = useNavigate();
+  
+  const handleOk = () => {
+    if (onClose) onClose();
+    navigate("/");
+  };
+
+  return (
+    <div style={overlayStyle}>
+      <div style={cardStyle}>
+        <h2>{type === "victory" ? "🎉 Victoire !" : "💀 Game Over !"}</h2>
+        <p style={styles.message}>
+          {type === "victory" 
+            ? "Félicitations ! Vous avez atteint 100 points !" 
+            : "Dommage... Vous êtes tombé à -20 points !"}
+        </p>
+        <button style={styles.button} onClick={handleOk}>
+          OK
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const overlayStyle = {
+  position: "fixed",
+  top: 0,
+  left: 0,
+  right: 0,
+  bottom: 0,
+  backgroundColor: "rgba(0, 0, 0, 0.7)",
+  display: "flex",
+  justifyContent: "center",
+  alignItems: "center",
+  zIndex: 1000,
+};
+
+const cardStyle = {
+  background: "white",
+  padding: "40px",
+  borderRadius: "12px",
+  textAlign: "center",
+  minWidth: "350px",
+  boxShadow: "0 10px 30px rgba(0,0,0,0.3)",
+};
+
+const styles = {
+  message: {
+    margin: "20px 0",
+    fontSize: "18px",
+    color: "#333",
+  },
+  button: {
+    padding: "12px 30px",
+    background: "#2563eb",
+    border: "none",
+    borderRadius: "8px",
+    color: "white",
+    fontSize: "16px",
+    cursor: "pointer",
+    fontWeight: "bold",
+    transition: "background 0.3s",
+  },
+};
+
+//////////////////////////////////////////////////
+ScoreCard.jsx:
+// frontend/src/components/ScoreCard.jsx
+export default function ScoreCard({ previousScore, change, newScore, onDone }) {
+  return (
+    <div style={styles.overlay}>
+      <div style={styles.card}>
+        <h2>
+          Score {change > 0 ? "ajout +" : "enlevé -"} {Math.abs(change)} pts
+        </h2>
+        <p>
+          Avant : {previousScore} pts → Maintenant : {newScore} pts
+        </p>
+        <button style={styles.btn} onClick={onDone}>
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const styles = {
+  overlay: {
+    position: "fixed",
+    top: 0,
+    left: 0,
+    width: "100%",
+    height: "100%",
+    background: "rgba(0,0,0,0.5)",
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  card: {
+    background: "white",
+    padding: "20px",
+    borderRadius: "10px",
+    textAlign: "center",
+    minWidth: "300px",
+  },
+  btn: {
+    marginTop: "15px",
+    padding: "10px 20px",
+    border: "none",
+    borderRadius: "5px",
+    background: "#2563eb",
+    color: "white",
+    cursor: "pointer",
+  },
+};
+
+//////////////////////////////////////////////////
+App.jsx:
+import { BrowserRouter, Routes, Route } from "react-router-dom";
+import Home from "./pages/Home";
+import Game from "./pages/Game";
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/game" element={<Game />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
+//////////////////////////////////////////////////
+frontend/ Dockerfile:
+FROM node:24-alpine
+
+WORKDIR /app
+COPY package*.json ./
+RUN npm install
+COPY . .
+
+EXPOSE 5173
+CMD ["npm", "run", "dev", "--", "--host"]
+
+//////////////////////////////////////////////////
+backend/ Dockerfile:
+FROM python:3.14-alpine
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+EXPOSE 8000
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+
+//////////////////////////////////////////////////
+requirements.txt :
+fastapi
+uvicorn[standard]
+sqlalchemy
+psycopg2-binary
+//////////////////////////////////////////////////
+
+
+//////////////////////////////////////////////////
+docker-compose.yml:
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: engame-db-dev
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: engame
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./db:/var/lib/postgresql/data
+
+  backend:
+    build: ./backend
+    container_name: engame-backend-dev
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/engame
+      - WATCHFILES_FORCE_POLLING=true
+    volumes:
+      - ./backend/app:/app        
+    depends_on:
+      - db
+
+  frontend:
+    build: ./frontend
+    container_name: engame-frontend-dev
+    ports:
+      - "5173:5173"
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+    volumes:
+      - ./frontend:/app          
+      - /app/node_modules         
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
+
+
+//////////////////////////////////////////////////
+
+docker-compose.prod.yml:
+services:
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: engame-frontend-prod
+    ports:
+      - "80:80"
+
+  backend:
+    build:
+      context: ./backend
+    container_name: engame-backend-prod
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://postgres:password@db:5432/engame
+    depends_on:
+      - db
+
+  db:
+    image: postgres:15
+    container_name: engame-db-prod
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: engame
+    volumes:
+      - ./db:/var/lib/postgresql/data
+////////////////////////////////////////////////////////////////////////////////
+./frontend/src/index.css:
+:root {
+  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+
+  color-scheme: light dark;
+  color: rgba(255, 255, 255, 0.87);
+  background-color: #242424;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  font-weight: 500;
+  color: #646cff;
+  text-decoration: inherit;
+}
+a:hover {
+  color: #535bf2;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+
+  display: block; /* supprimer le flex global */
+  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
+}
+h1 {
+  font-size: 3.2em;
+  line-height: 1.1;
+}
+
+button {
+  border-radius: 8px;
+  border: 1px solid transparent;
+  padding: 0.6em 1.2em;
+  font-size: 1em;
+  font-weight: 500;
+  font-family: inherit;
+  background-color: #1a1a1a;
+  cursor: pointer;
+  transition: border-color 0.25s;
+}
+button:hover {
+  border-color: #646cff;
+}
+button:focus,
+button:focus-visible {
+  outline: 4px auto -webkit-focus-ring-color;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color: #213547;
+    background-color: #ffffff;
+  }
+  a:hover {
+    color: #747bff;
+  }
+  button {
+    background-color: #f9f9f9;
+  }
+}
+/////////////////////////////////////////////////////////////////////
+frontend/index.html:
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>frontend</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
+
+
+faites que le créé front et le back travaille vraiment ensemble, ce que je veux dire c'est qu'il y a du back même si c'est pour stocker un utilisateur, la date quand il a jouer pour afficher l'historique de jeu d'un utilisateur par exemple (si necessaire, créer des pages pour cela par exemple)
+à vous de jouer maintenant
