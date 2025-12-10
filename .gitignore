@@ -1,0 +1,21 @@
+# Node / React
+node_modules/
+dist/
+build/
+.env
+npm-debug.log
+yarn-error.log
+
+# Python / FastAPI
+__pycache__/
+*.pyc
+venv/
+.env
+
+# Docker
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
