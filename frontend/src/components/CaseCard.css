@@ -1,0 +1,31 @@
+.case {
+  border-radius: 0.5rem;
+  padding: 1rem;
+  text-align: center;
+  font-weight: bold;
+  margin-bottom: 0.5rem;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+}
+
+/* Cases normales */
+.case-normal {
+  background-color: #fff;
+  color: #111;
+}
+
+/* Cases spéciales */
+.case-special {
+  background-color: #facc15;
+  color: #111;
+}
+
+@media (prefers-color-scheme: dark) {
+  .case-normal {
+    background-color: #1a1a1a;
+    color: #fff;
+  }
+  .case-special {
+    background-color: #d97706;
+    color: #fff;
+  }
+}
