@@ -10,7 +10,7 @@ export default function NumberGrid({ cases, selected }) {
             color: selected === c.number ? "white" : "black",
           }}
         >
-          <strong>{c.number}</strong>
+          <strong> {c.number}</strong>
           <br />
           <span>{c.points} pts</span>
         </div>

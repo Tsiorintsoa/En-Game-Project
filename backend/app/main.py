@@ -1,85 +1,60 @@
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI, Depends
+from sqlalchemy.orm import Session
+from models import Base, User, GameHistory
+from database import SessionLocal, engine
 from pydantic import BaseModel
-from typing import List, Optional
-import random
+from typing import List
 
-app = FastAPI(title="En-Game API", version="1.0.0")
+Base.metadata.create_all(bind=engine)
 
-# Configuration CORS pour permettre les requêtes du frontend
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app = FastAPI(title="En-Game Backend")
 
-# Modèle pour une case
-class Case(BaseModel):
-    number: int
-    points: int
+class UserCreate(BaseModel):
+    name: str
 
-class GameState(BaseModel):
-    score: int = 0
-    cases: List[Case] = []
-    game_over: bool = False
-    victory: bool = False
+class UserOut(BaseModel):
+    id: int
+    name: str
+    class Config:
+        orm_mode = True
 
-@app.get("/")
-def read_root():
-    return {"message": "En-Game API is running!", "status": "healthy"}
+class GameHistoryCreate(BaseModel):
+    user_id: int
+    score: int
 
-@app.get("/health")
-def health_check():
-    return {"status": "ok"}
+class GameHistoryOut(BaseModel):
+    user_id: int
+    score: int
+    played_at: str
+    class Config:
+        orm_mode = True
 
-@app.get("/api/game/init")
-def initialize_game():
-    """Initialise un nouveau jeu avec 14 cases aléatoires"""
-    cases = []
-    for i in range(1, 15):
-        points = random.randint(1, 9)
-        cases.append({"number": i, "points": points})
-    
-    return {
-        "cases": cases,
-        "score": 0,
-        "game_over_threshold": -20,
-        "victory_threshold": 100
-    }
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
 
-@app.post("/api/game/turn")
-def play_turn(current_score: int, current_cases: List[Case]):
-    """Effectue un tour de jeu"""
-    # Générer un nombre aléatoire 1-14
-    random_case = random.randint(1, 14)
-    
-    # Déterminer si ajout ou soustraction
-    is_addition = random.choice([True, False])
-    
-    # Trouver les points de la case
-    case_data = next((c for c in current_cases if c["number"] == random_case), None)
-    points = case_data["points"] if case_data else 0
-    
-    # Calculer le nouveau score
-    points_change = points if is_addition else -points
-    new_score = current_score + points_change
-    
-    # Vérifier les conditions de fin
-    game_over = new_score <= -20
-    victory = new_score >= 100
-    
-    return {
-        "random_case": random_case,
-        "points_change": points_change,
-        "new_score": new_score,
-        "is_addition": is_addition,
-        "game_over": game_over,
-        "victory": victory,
-        "message": f"Case {random_case}: {'+' if is_addition else '-'}{points} points"
-    }
+@app.post("/users/", response_model=UserOut)
+def create_user(user: UserCreate, db: Session = Depends(get_db)):
+    db_user = db.query(User).filter(User.name == user.name).first()
+    if db_user:
+        return db_user
+    db_user = User(name=user.name)
+    db.add(db_user)
+    db.commit()
+    db.refresh(db_user)
+    return db_user
 
-if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+@app.post("/history/", response_model=GameHistoryOut)
+def add_game(history: GameHistoryCreate, db: Session = Depends(get_db)):
+    db_history = GameHistory(user_id=history.user_id, score=history.score)
+    db.add(db_history)
+    db.commit()
+    db.refresh(db_history)
+    return db_history
+
+@app.get("/history/{user_id}", response_model=List[GameHistoryOut])
+def get_history(user_id: int, db: Session = Depends(get_db)):
+    return db.query(GameHistory).filter(GameHistory.user_id == user_id).all()
