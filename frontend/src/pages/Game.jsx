@@ -1,72 +1,162 @@
-// frontend/src/pages/Game.jsx
-import React, { useEffect, useState } from "react";
-import Button from "../components/Button.jsx";
-import CaseCard from "../components/CaseCard.jsx";
-import { getCases } from "../api.js";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import NumberGrid from "../components/NumberGrid";
+import ScoreCard from "../components/ScoreCard";
+import ResultCard from "../components/ResultCard";
 
-const Game = () => {
+export default function Game() {
+  const navigate = useNavigate();
+
   const [cases, setCases] = useState([]);
-  const [randomNumber, setRandomNumber] = useState(null);
-  const [activeCase, setActiveCase] = useState(null);
+  const [selectedCase, setSelectedCase] = useState(null);
+  const [score, setScore] = useState(0);
+  const [scoreCard, setScoreCard] = useState(null);
+  const [randDisplay, setRandDisplay] = useState(null); // suspense du random
 
   useEffect(() => {
-    getCases()
-      .then((data) => setCases(data))
-      .catch((err) => console.error("Erreur API:", err));
+    const generated = [];
+    for (let i = 1; i <= 14; i++) {
+      const points = Math.floor(Math.random() * 9) + 1;
+      generated.push({ number: i, points });
+    }
+    setCases(generated);
   }, []);
 
-  const generateNumber = () => {
-    const num = Math.floor(Math.random() * 23) + 1;
-    setRandomNumber(num);
+  const handleTurn = () => {
+    // Suspense : on fait "tourner" le chiffre quelques fois avant de montrer le résultat
+    let count = 0;
+    const interval = setInterval(() => {
+      const temp = Math.floor(Math.random() * 14) + 1;
+      setRandDisplay({ number: temp, action: Math.random() > 0.5 ? "Ajout" : "Enlever" });
+      count++;
+      if (count > 10) { // 10 itérations pour suspense
+        clearInterval(interval);
 
-    const caseInfo = cases.find((c) => c.numero === num);
-    if (!caseInfo) return;
+        // Choix final
+        const finalNumber = Math.floor(Math.random() * 14) + 1;
+        const randCase = cases.find((c) => c.number === finalNumber);
+        if (!randCase) return;
 
-    if (caseInfo.groupe === 1) {
-      setActiveCase(caseInfo);
-    } else {
-      setActiveCase({ ...caseInfo, waitingMove: true });
-    }
+        const isAdd = Math.random() > 0.5;
+        const change = isAdd ? randCase.points : -randCase.points;
+        const newScore = score + change;
+
+        setScore(newScore);
+        setSelectedCase(finalNumber);
+
+        setScoreCard({
+          previousScore: score,
+          change,
+          newScore,
+        });
+
+        setRandDisplay({ number: finalNumber, action: isAdd ? "Ajout" : "Enlever" });
+      }
+    }, 100); // vitesse du suspense
   };
 
-  const moveCase = () => {
-    if (activeCase) {
-      setActiveCase({ ...activeCase, waitingMove: false });
-    }
+  const handleDone = () => {
+    setScoreCard(null);
+    setSelectedCase(null);
   };
 
-  const closeActive = () => setActiveCase(null);
+  const handleQuit = () => navigate("/");
+
+  const isVictory = score >= 100;
+  const isGameOver = score <= -20;
 
   return (
-    <div className="flex flex-col md:flex-row min-h-screen">
-      {/* Partie gauche : cases */}
-      <div className="md:w-2/3 p-5 overflow-y-auto bg-gray-100">
-        <h2 className="text-2xl font-bold mb-4">Cases</h2>
-        <div className="grid grid-cols-5 gap-3">
-          {cases.map((c) => (
-            <CaseCard key={c.numero} caseData={c} />
-          ))}
-        </div>
-      </div>
+    <div style={styles.container}>
+      <header style={styles.header}>
+        <span>Game Over: -20 pts</span>
+        <span>Score: {score}</span>
+        <span>Victory: 100 pts</span>
+        <button style={styles.quitBtn} onClick={handleQuit}>Quitter</button>
+      </header>
 
-      {/* Partie droite : générateur */}
-      <div className="md:w-1/3 p-5 flex flex-col items-center justify-center bg-gray-200">
-        <h2 className="text-xl font-bold mb-4">Générateur</h2>
-        <Button text="Tourner" onClick={generateNumber} />
-        {activeCase && (
-          <div className="mt-5 text-center">
-            <h3 className="text-2xl font-bold mb-2">Case {activeCase.numero}</h3>
-            <p className="mb-3">{activeCase.phrase}</p>
-            {activeCase.waitingMove && (
-              <Button text="Déplacer" onClick={moveCase} />
+      <main style={styles.main}>
+        <aside style={styles.left}>
+          <NumberGrid cases={cases} selected={selectedCase} />
+        </aside>
+
+        <section style={styles.right}>
+          <h2>Tourner</h2>
+          <p style={styles.desc}>Cliquez pour générer un chiffre aléatoire et voir si vous gagnez ou perdez des points.</p>
+          <div style={styles.randomBox}>
+            {randDisplay ? (
+              <>
+                <h1>{randDisplay.number}</h1>
+                <p>{randDisplay.action}</p>
+              </>
+            ) : (
+              <p>Appuyez sur "Tourner" pour commencer</p>
             )}
-            <Button text="Done" onClick={closeActive} />
+            <button style={styles.turnBtn} onClick={handleTurn} disabled={isVictory || isGameOver}>
+              Tourner
+            </button>
           </div>
-        )}
-        {randomNumber && <div className="mt-3 text-3xl font-bold">{randomNumber}</div>}
-      </div>
+        </section>
+      </main>
+
+      {scoreCard && (
+        <ScoreCard
+          previousScore={scoreCard.previousScore}
+          change={scoreCard.change}
+          newScore={scoreCard.newScore}
+          onDone={handleDone}
+        />
+      )}
+
+      {(isVictory || isGameOver) && (
+        <ResultCard type={isVictory ? "victory" : "gameover"} onClose={() => {
+          setScore(0);
+          setSelectedCase(null);
+          setScoreCard(null);
+        }} />
+      )}
     </div>
   );
-};
+}
 
-export default Game;
+const styles = {
+  container: { padding: "20px", minHeight: "100vh", backgroundColor: "#1a1a1a", color: "white" },
+  header: {
+    display: "flex",
+    justifyContent: "space-evenly",
+    alignItems: "center",
+    fontSize: "18px",
+    marginBottom: "20px",
+    gap: "10px",
+  },
+  quitBtn: {
+    padding: "6px 12px",
+    background: "#ef4444",
+    border: "none",
+    borderRadius: "5px",
+    color: "white",
+    cursor: "pointer",
+  },
+  main: { display: "flex", gap: "40px", justifyContent: "center", alignItems: "center" },
+  left: { flex: 1, display: "flex", justifyContent: "center", alignItems: "center" },
+  right: { flex: 0.8, textAlign: "center" },
+  desc: { marginBottom: "20px", color: "#cfcfcf" },
+  randomBox: {
+    border: "2px solid #2563eb",
+    borderRadius: "12px",
+    padding: "20px",
+    minHeight: "200px",
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: "10px",
+  },
+  turnBtn: {
+    padding: "12px 24px",
+    background: "#2563eb",
+    border: "none",
+    borderRadius: "8px",
+    color: "white",
+    cursor: "pointer",
+  },
+};

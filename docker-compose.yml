@@ -1,21 +1,24 @@
 services:
   db:
-    image: postgres:16
+    image: postgres:16-alpine
+    container_name: engame-db-dev
+    restart: always
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: engame_db
+      POSTGRES_DB: engame
     ports:
       - "5432:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - ./db:/var/lib/postgresql/data
 
   backend:
     build: ./backend
-    container_name: backend
+    container_name: engame-backend-dev
     ports:
       - "8000:8000"
     environment:
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/engame
       - WATCHFILES_FORCE_POLLING=true
     volumes:
       - ./backend/app:/app        
@@ -24,7 +27,7 @@ services:
 
   frontend:
     build: ./frontend
-    container_name: frontend
+    container_name: engame-frontend-dev
     ports:
       - "5173:5173"
     environment:
